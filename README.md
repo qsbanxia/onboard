@@ -195,3 +195,28 @@ https://github.com/onboard-osk/onboard/issues
 
 ## License
 This program is released under the terms of the GNU General Public License. Please see the file COPYING for details.
+
+## Raspberry Pi memory growth troubleshooting
+
+If Onboard appears to leak memory on Raspberry Pi, the most common causes in this codebase are:
+
+1. **Prediction model growth, not a true leak**
+   - The dynamic language model allocates memory while learning and may retain it for reuse.
+   - Relevant code lives in `Onboard/pypredict/lm/lm_dynamic.cpp` and `Onboard/pypredict/lm/lm_dynamic.h`.
+
+2. **Large prediction dictionaries loaded into RAM**
+   - Language model files under `models/*.lm` can significantly increase resident memory, especially on low-memory boards.
+
+3. **C-extension reference counting issues under long sessions**
+   - Native modules in `Onboard/osk/*.c` and `Onboard/pypredict/lm/lm_python.cpp` rely on manual object lifetime management.
+   - If memory rises continuously without dropping after idle periods, inspect these paths first.
+
+4. **Graphics stack / driver accounting on ARM**
+   - On Raspberry Pi, GPU and X11 memory accounting can look like process growth. Validate with both RSS and PSS (`smem`) before concluding there is a leak.
+
+### Quick isolation checklist
+
+- Start with prediction disabled and compare memory slope over 20-30 minutes.
+- Switch to a minimal layout (`layouts/Small.onboard`) to reduce loaded assets.
+- Track Python heap separately from native allocations (e.g. `tracemalloc` + `/proc/<pid>/smaps_rollup`).
+- Re-test with a newer distro image, because GLib/GTK allocator behavior differs between releases.
